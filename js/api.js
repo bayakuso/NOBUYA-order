@@ -29,7 +29,8 @@ async function apiFetchMenus() {
 
 // 2. 会計済みのインデックスを取得する
 async function apiFetchCheckoutIndex(tableId) {
-  const res = await fetch(`${CONFIG.GAS_URL}?mode=kitchen&action=history&tableId=${encodeURIComponent(tableId)}`, {
+  const requestUrl = `${CONFIG.GAS_URL}?mode=kitchen&action=history&tableId=${encodeURIComponent(tableId)}&_t=${Date.now()}`;
+  const res = await fetch(requestUrl, {
     method: "GET",
     redirect: "follow"
   });
@@ -41,7 +42,7 @@ async function apiFetchCheckoutIndex(tableId) {
 
 // 3. 注文履歴を取得する
 async function apiFetchHistory(tableId) {
-  const requestUrl = `${CONFIG.GAS_URL}?mode=kitchen&action=history&tableId=${encodeURIComponent(tableId)}&_t=${new Date().getTime()}`;
+  const requestUrl = `${CONFIG.GAS_URL}?mode=kitchen&action=history&tableId=${encodeURIComponent(tableId)}&_t=${Date.now()}`;
   const res = await fetch(requestUrl, {
     method: 'GET',
     redirect: 'follow'
@@ -89,12 +90,13 @@ async function apiRequestCheckout(tableId) {
 
 // 6. 卓の状態を定期チェック監視する
 async function apiCheckStatus(tableId) {
-  const res = await fetch(`${CONFIG.GAS_URL}?mode=kitchen&action=history&tableId=${encodeURIComponent(tableId)}`, {
+  const requestUrl = `${CONFIG.GAS_URL}?mode=kitchen&action=history&tableId=${encodeURIComponent(tableId)}&_t=${Date.now()}`;
+  const res = await fetch(requestUrl, {
     method: "GET",
     redirect: "follow"
   });
   if (!res.ok) {
-    throw new Error(`HTTPエラー: ${res.status}`);
+    throw new Error(`HTTPエラー: ${response.status}`);
   }
   return await res.json();
 }
