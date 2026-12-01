@@ -14,8 +14,11 @@
   <header>
     <div class="header-top">
       <div class="header-title">注文アプリ</div>
-      <div id="header-link-area" style="display:none;">
-        <button class="phone-link-btn" onclick="openGlobalPhoneLinkModal()">📱 スマホ連携</button>
+      <div id="header-link-area" style="display:flex; gap:8px; align-items:center;">
+        <button class="phone-link-btn" id="bottle-login-btn" onclick="openBottleAuthModal()">
+          🍶 会員ログイン <span id="bottle-member-badge" style="display:none;">0名</span>
+        </button>
+        <button class="phone-link-btn" id="phone-link-btn" style="display:none;" onclick="openGlobalPhoneLinkModal()">📱 スマホ連携</button>
       </div>
     </div>
     <div class="header-status-row">
@@ -95,7 +98,14 @@
         <div class="option-title">商品の選択</div>
         <div class="close-x" onclick="closeModal('option-modal')">&times;</div>
       </div>
-      <div id="option-container-list" style="flex:1; overflow-y:auto; max-height:40vh; margin-bottom:15px;"></div>
+      <div id="option-container-list" style="flex:1; overflow-y:auto; max-height:35vh; margin-bottom:10px;"></div>
+
+      <!-- ログイン中メンバーがいる場合のデジタルボトル割引選択エリア -->
+      <div id="bottle-discount-select-box" style="display:none; background:#fff8e1; border:1px solid #ffe082; border-radius:6px; padding:10px; margin-bottom:12px; text-align:left;">
+        <div style="font-weight:bold; font-size:0.9rem; margin-bottom:6px;">🍶 デジタルボトル利用（300円引き）</div>
+        <div id="bottle-discount-choices" style="display:flex; flex-direction:column; gap:6px;"></div>
+      </div>
+
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; background:#f9f9f9; padding:8px; border-radius:6px;">
         <span style="font-weight:bold; font-size:0.95rem;">数量</span>
         <div class="controls-row">
@@ -105,6 +115,74 @@
         </div>
       </div>
       <button class="modal-submit-btn" id="option-confirm-submit-btn">追加する</button>
+    </div>
+  </div>
+
+  <!-- 会員ログイン・ログイン中メンバー管理モーダル -->
+  <div class="modal-overlay" id="bottle-auth-modal" style="display:none;">
+    <div class="modal-content" style="text-align:left;">
+      <div class="modal-header">
+        <div class="modal-title">🍶 デジタルボトル会員ログイン</div>
+        <div class="close-x" onclick="closeModal('bottle-auth-modal')">&times;</div>
+      </div>
+
+      <div id="logged-in-members-area" style="margin-bottom:14px;"></div>
+
+      <div style="border-top:1px solid #eee; padding-top:12px;">
+        <div style="font-weight:bold; font-size:0.95rem; margin-bottom:8px;">メンバー追加ログイン</div>
+        <div style="margin-bottom:8px;">
+          <label style="display:block; font-size:0.8rem; margin-bottom:2px;">名字（ひらがな・必須）</label>
+          <input type="text" id="login-last-name" placeholder="例：やまだ" style="width:100%; padding:8px; box-sizing:border-box;">
+        </div>
+        <div style="margin-bottom:8px;">
+          <label style="display:block; font-size:0.8rem; margin-bottom:2px;">名前（ひらがな・必須）</label>
+          <input type="text" id="login-first-name" placeholder="例：たろう" style="width:100%; padding:8px; box-sizing:border-box;">
+        </div>
+        <div style="margin-bottom:10px;">
+          <label style="display:block; font-size:0.8rem; margin-bottom:2px;">生年月日（半角数字8桁・必須）</label>
+          <input type="tel" id="login-birthday" maxlength="8" placeholder="例：19880516" style="width:100%; padding:8px; box-sizing:border-box;">
+        </div>
+        <div id="bottle-login-error" style="color:#d32f2f; font-size:0.8rem; margin-bottom:8px; display:none;"></div>
+        <button class="modal-submit-btn" id="bottle-login-submit-btn" onclick="submitBottleLogin()">ログインする</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 初回ボトル注文時の概要説明＋会員登録モーダル -->
+  <div class="modal-overlay" id="bottle-register-modal" style="display:none;">
+    <div class="modal-content" style="text-align:left;">
+      <div class="modal-header">
+        <div class="modal-title">🍶 デジタルボトル初回登録</div>
+        <div class="close-x" onclick="closeModal('bottle-register-modal')">&times;</div>
+      </div>
+
+      <div style="background:#f5f5f5; border-radius:6px; padding:10px; font-size:0.82rem; line-height:1.5; margin-bottom:12px;">
+        <strong>【デジタルボトルのご案内】</strong><br>
+        ・ボトル注文確定で会員登録・回数券が付与されます。<br>
+        ・対象ドリンクが<strong>1杯300円引き</strong>になります。<br>
+        ・有効期限は<strong>最終利用・購入日から3ヶ月間</strong>です。
+      </div>
+
+      <div id="bottle-register-target-info" style="font-weight:bold; font-size:0.9rem; margin-bottom:10px;"></div>
+
+      <div style="margin-bottom:8px;">
+        <label style="display:block; font-size:0.8rem; margin-bottom:2px;">名字（ひらがな・必須）</label>
+        <input type="text" id="reg-last-name" placeholder="例：やまだ" style="width:100%; padding:8px; box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:8px;">
+        <label style="display:block; font-size:0.8rem; margin-bottom:2px;">名前（ひらがな・必須）</label>
+        <input type="text" id="reg-first-name" placeholder="例：たろう" style="width:100%; padding:8px; box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:8px;">
+        <label style="display:block; font-size:0.8rem; margin-bottom:2px;">生年月日（半角数字8桁・必須）</label>
+        <input type="tel" id="reg-birthday" maxlength="8" placeholder="例：19880516" style="width:100%; padding:8px; box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="display:block; font-size:0.8rem; margin-bottom:2px;">ニックネーム（任意・未入力時は名字を表示）</label>
+        <input type="text" id="reg-nickname" placeholder="例：やまちゃん（空欄可）" style="width:100%; padding:8px; box-sizing:border-box;">
+      </div>
+      <div id="bottle-register-error" style="color:#d32f2f; font-size:0.8rem; margin-bottom:8px; display:none;"></div>
+      <button class="modal-submit-btn" id="bottle-register-confirm-btn" onclick="confirmBottleRegistration()">入力内容でカートに追加</button>
     </div>
   </div>
 
@@ -159,22 +237,17 @@
   <script src="js/app.js?v=2"></script>
 
   <script>
-    // 人数決定ボタンを押した際の処理（全画面化 + 本来の人数確定処理を実行）
     function handleStartApp() {
-      // ユーザー操作の直後なので安全に全画面化を実行可能
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         document.documentElement.requestFullscreen().catch(err => {
           console.log("全画面表示はスキップされました:", err);
         });
       }
-      
-      // 本来の人数確定処理を呼び出し（modal.js 内の関数）
       if (typeof submitModalQty === 'function') {
         submitModalQty();
       }
     }
 
-    // エラーハンドラー
     window.onerror = function(msg, url, line, col, error) {
       const file = url ? url.split('/').pop() : '不明';
       alert("【エラー検知】\n内容: " + msg + "\nファイル: " + file + "\n行数: " + line + "行目");
