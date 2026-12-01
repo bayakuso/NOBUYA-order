@@ -51,11 +51,19 @@ async function apiFetchHistory(tableId) {
   return await res.json();
 }
 
-// 4. カートの一括注文を送信する (URL・Body双方にpeopleを付与)
-async function apiSendBulkOrder(tableId, cart, people) {
+// 4. カートの一括注文を送信する (URL・Body双方にpeopleを付与 + 初回ボトル登録情報対応)
+async function apiSendBulkOrder(tableId, cart, people, memberRegistration = null) {
   const peopleNum = parseInt(people, 10) || 1;
   const postUrl = `${CONFIG.GAS_URL}?action=bulk_order&tableId=${encodeURIComponent(tableId)}&people=${encodeURIComponent(peopleNum)}`;
   
+  const payload = {
+    cart: cart,
+    people: peopleNum
+  };
+  if (memberRegistration) {
+    payload.memberRegistration = memberRegistration;
+  }
+
   const response = await fetch(postUrl, {
     method: 'POST',
     mode: 'cors',
@@ -63,10 +71,7 @@ async function apiSendBulkOrder(tableId, cart, people) {
     headers: {
       'Content-Type': 'text/plain;charset=utf-8'
     },
-    body: JSON.stringify({ 
-      cart: cart,
-      people: peopleNum
-    })
+    body: JSON.stringify(payload)
   });
   
   if (!response.ok) {
@@ -96,7 +101,51 @@ async function apiCheckStatus(tableId) {
     redirect: "follow"
   });
   if (!res.ok) {
-    throw new Error(`HTTPエラー: ${response.status}`);
+    throw new Error(`HTTPエラー: ${res.status}`);
   }
   return await res.json();
+}
+
+// 7. デジタルボトル会員ログイン（名字ひらがな・名前ひらがな・生年月日8桁）
+async function apiMemberLogin({ lastNameKana, firstNameKana, birthday }) {
+  const query = new URLSearchParams({
+    action: "member_login",
+    lastNameKana: lastNameKana || "",
+    firstNameKana: firstNameKana || "",
+    birthday: birthday || "",
+    _t: String(Date.now())
+  });
+  const requestUrl = `${CONFIG.GAS_URL}?${query.toString()}`;
+  const response = await fetch(requestUrl, {
+    method: "GET",
+    redirect: "follow"
+  });
+  if (!response.ok) {
+    throw new Error(`会員ログイン通信失敗: HTTP ${response.status}`);
+  }
+  return await response.json();
+}
+
+// 8. デジタルボトル初回登録・回数付与
+async function apiMemberRegister(memberRegistration, bottleCount = 10) {
+  const postUrl = `${CONFIG.GAS_URL}?action=member_register`;
+  const response = await fetch(postUrl, {
+    method: "POST",
+    mode: "cors",
+    redirect: "follow",
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8"
+    },
+    body: JSON.stringify({
+      lastNameKana: memberRegistration.lastNameKana,
+      firstNameKana: memberRegistration.firstNameKana,
+      birthday: memberRegistration.birthday,
+      nickname: memberRegistration.nickname || "",
+      bottleCount: bottleCount
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`会員登録通信失敗: HTTP ${response.status}`);
+  }
+  return await response.json();
 }
