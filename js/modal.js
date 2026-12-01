@@ -1,16 +1,32 @@
 // ======================================
-// モーダル・ダイアログ管理 logic
+// モーダル・ダイアログ管理 logic (デジタルボトル対応版)
 // ======================================
+
+// 仮保持：初回ボトル登録時の入力内容と対象メニュー
+var pendingBottleRegistration = null;
+var pendingBottleTriggerItem = null;
 
 // モーダルを閉じる汎用関数
 function closeModal(id) {
-  document.getElementById(id).style.display = 'none';
+  var el = document.getElementById(id);
+  if (el) el.style.display = 'none';
 }
 
 // モーダルが開いているかの確認
 function isModalActive() {
-  return ['customer-modal', 'cart-modal', 'history-modal', 'option-modal', 'phone-link-modal', 'wifi-prompt-modal', 'toast-popup', 'checkout-lock-overlay'].some(id => {
-    const el = document.getElementById(id);
+  return [
+    'customer-modal',
+    'cart-modal',
+    'history-modal',
+    'option-modal',
+    'bottle-auth-modal',
+    'bottle-register-modal',
+    'phone-link-modal',
+    'wifi-prompt-modal',
+    'toast-popup',
+    'checkout-lock-overlay'
+  ].some(function(id) {
+    var el = document.getElementById(id);
     return el && el.style.display === 'flex';
   });
 }
@@ -23,44 +39,356 @@ function changeModalQty(amount) {
   document.getElementById('modal-qty-val').innerText = currentModalQty;
 }
 
-// オプション選択モーダルを開く
+// ログイン中メンバー一覧を取得（state.js の bottleMembers があれば利用）
+function getLoggedInBottleMembers() {
+  if (typeof state !== 'undefined' && Array.isArray(state.bottleMembers)) {
+    return state.bottleMembers;
+  }
+  return [];
+}
+
+// 表示名生成（ニックネーム優先 → 未入力は名字 → 名字重複時は名前の1文字追加）
+function getBottleMemberDisplayName(member, allMembers) {
+  if (!member) return '';
+  var nick = String(member.nickname || '').trim();
+  if (nick) return nick;
+
+  var last = String(member.lastNameKana || '').trim();
+  var first = String(member.firstNameKana || '').trim();
+  var list = Array.isArray(allMembers) ? allMembers : getLoggedInBottleMembers();
+
+  var sameLastCount = list.filter(function(m) {
+    return !String(m.nickname || '').trim() && String(m.lastNameKana || '').trim() === last;
+  }).length;
+
+  if (sameLastCount > 1 && first) {
+    return last + first.charAt(0);
+  }
+  return last || first || member.memberId || '会員';
+}
+
+// 期限・残回数チェック
+function isBottleMemberUsable(member) {
+  if (!member) return false;
+  var count = Number(member.remainingCount || 0);
+  if (count <= 0) return false;
+  var exp = String(member.expiresAt || '').slice(0, 10);
+  if (!exp) return false;
+  var now = new Date();
+  var yyyy = now.getFullYear();
+  var mm = ('0' + (now.getMonth() + 1)).slice(-2);
+  var dd = ('0' + now.getDate()).slice(-2);
+  var todayStr = yyyy + '-' + mm + '-' + dd;
+  return exp >= todayStr;
+}
+
+// ヘッダーのログインボタンバッジ更新
+function updateBottleHeaderBadge() {
+  var badge = document.getElementById('bottle-member-badge');
+  var members = getLoggedInBottleMembers();
+  if (!badge) return;
+  if (members.length > 0) {
+    badge.style.display = 'inline';
+    badge.innerText = members.length + '名';
+  } else {
+    badge.style.display = 'none';
+    badge.innerText = '0名';
+  }
+}
+
+// オプション選択モーダルを開く（ボトル割引選択・初回ボトル登録分岐対応）
 function openOptionModal(menuId) {
-  const item = state.allMenus.find(m => m.menu_id == menuId);
+  var item = (typeof state !== 'undefined' && Array.isArray(state.allMenus))
+    ? state.allMenus.find(function(m) { return String(m.menu_id) === String(menuId) || String(m.id) === String(menuId); })
+    : null;
+  if (!item) return;
+
+  // 初回ボトル登録トリガー商品の場合、登録フォームモーダルへ案内
+  var isTrigger = (item.isBottleTrigger === true || String(item.isBottleTrigger).toUpperCase() === 'TRUE');
+  if (isTrigger) {
+    openBottleRegisterModal(item);
+    return;
+  }
+
   currentModalQty = 1;
-  const modal = document.getElementById('option-modal');
-  modal.querySelector('.option-title').innerText = `${item.name} の選択`;
+  var modal = document.getElementById('option-modal');
+  modal.querySelector('.option-title').innerText = item.name + ' の選択';
   document.getElementById('modal-qty-val').innerText = currentModalQty;
-  const container = document.getElementById('option-container-list');
+
+  var container = document.getElementById('option-container-list');
   container.innerHTML = '';
-  item.options.split(/[,、\s]+/).forEach((opt, idx) => {
-    const trimmed = opt.trim();
-    if (!trimmed) return;
-    const lbl = document.createElement('label');
-    lbl.className = 'option-label';
-    lbl.innerHTML = `<input type="radio" name="menu-option-radio" value="${trimmed}" ${idx === 0 ? 'checked' : ''}> ${trimmed}`;
-    container.appendChild(lbl);
-  });
-  document.getElementById('option-confirm-submit-btn').onclick = () => {
-    executeAddToCart(item, currentModalQty, document.querySelector('input[name="menu-option-radio"]:checked').value);
+  var rawOpts = String(item.options || '');
+  var optList = rawOpts ? rawOpts.split(/[,、\s]+/).filter(function(o) { return o.trim() !== ''; }) : [];
+
+  if (optList.length > 0) {
+    optList.forEach(function(opt, idx) {
+      var trimmed = opt.trim();
+      var lbl = document.createElement('label');
+      lbl.className = 'option-label';
+      lbl.innerHTML = '<input type="radio" name="menu-option-radio" value="' + trimmed + '" ' + (idx === 0 ? 'checked' : '') + '> ' + trimmed;
+      container.appendChild(lbl);
+    });
+  }
+
+  // ログイン中メンバーがいて、かつボトル割引対象ドリンクの場合のみ選択UIを表示
+  var discountBox = document.getElementById('bottle-discount-select-box');
+  var choicesEl = document.getElementById('bottle-discount-choices');
+  var isDiscountTarget = (item.isBottleDiscount === true || String(item.isBottleDiscount).toUpperCase() === 'TRUE');
+  var members = getLoggedInBottleMembers();
+  var usableMembers = members.filter(isBottleMemberUsable);
+
+  if (discountBox && choicesEl) {
+    if (isDiscountTarget && usableMembers.length > 0) {
+      choicesEl.innerHTML = '';
+
+      var normalLbl = document.createElement('label');
+      normalLbl.className = 'option-label';
+      normalLbl.innerHTML = '<input type="radio" name="bottle-use-radio" value="" checked> 通常注文（' + Number(item.price || 0) + '円）';
+      choicesEl.appendChild(normalLbl);
+
+      usableMembers.forEach(function(m) {
+        var dispName = getBottleMemberDisplayName(m, usableMembers);
+        var discountedPrice = Math.max(0, Number(item.price || 0) - 300);
+        var mLbl = document.createElement('label');
+        mLbl.className = 'option-label';
+        mLbl.innerHTML =
+          '<input type="radio" name="bottle-use-radio" value="' + m.memberId + '"> ' +
+          dispName + ' さん（' + discountedPrice + '円／残' + Number(m.remainingCount || 0) + '回・期限' + (m.expiresAt || '-') + '）';
+        choicesEl.appendChild(mLbl);
+      });
+
+      discountBox.style.display = 'block';
+    } else {
+      choicesEl.innerHTML = '';
+      discountBox.style.display = 'none';
+    }
+  }
+
+  document.getElementById('option-confirm-submit-btn').onclick = function() {
+    var checkedOpt = document.querySelector('input[name="menu-option-radio"]:checked');
+    var selectedOption = checkedOpt ? checkedOpt.value : '';
+
+    var checkedBottle = document.querySelector('input[name="bottle-use-radio"]:checked');
+    var selectedBottleMemberId = checkedBottle ? checkedBottle.value : '';
+
+    var itemToAdd = Object.assign({}, item);
+    if (selectedBottleMemberId) {
+      var chosen = usableMembers.find(function(m) { return String(m.memberId) === String(selectedBottleMemberId); });
+      itemToAdd.bottleMemberId = selectedBottleMemberId;
+      itemToAdd.bottleMemberName = chosen ? getBottleMemberDisplayName(chosen, usableMembers) : '';
+      itemToAdd.discountAmount = 300;
+      itemToAdd.price = Math.max(0, Number(item.price || 0) - 300);
+    }
+
+    executeAddToCart(itemToAdd, currentModalQty, selectedOption);
     closeModal('option-modal');
   };
+
   modal.style.display = 'flex';
+}
+
+// 会員ログイン・メンバー管理モーダルを開く
+function openBottleAuthModal() {
+  var errEl = document.getElementById('bottle-login-error');
+  if (errEl) {
+    errEl.style.display = 'none';
+    errEl.innerText = '';
+  }
+  renderLoggedInMembersList();
+  document.getElementById('bottle-auth-modal').style.display = 'flex';
+}
+
+// ログイン中メンバー一覧を描画
+function renderLoggedInMembersList() {
+  var area = document.getElementById('logged-in-members-area');
+  if (!area) return;
+  var members = getLoggedInBottleMembers();
+
+  if (members.length === 0) {
+    area.innerHTML = '<div style="font-size:0.85rem; color:#666; background:#f9f9f9; padding:8px; border-radius:6px;">現在ログイン中の会員はいません。</div>';
+    return;
+  }
+
+  var html = '<div style="font-weight:bold; font-size:0.9rem; margin-bottom:6px;">ログイン中のメンバー（' + members.length + '名）</div>';
+  members.forEach(function(m) {
+    var dispName = getBottleMemberDisplayName(m, members);
+    var usable = isBottleMemberUsable(m);
+    var statusText = usable
+      ? ('残' + Number(m.remainingCount || 0) + '回 ／ 期限: ' + (m.expiresAt || '-'))
+      : '利用不可（期限切れまたは残回数0）';
+
+    html +=
+      '<div style="display:flex; justify-content:space-between; align-items:center; background:#f5f5f5; padding:8px 10px; border-radius:6px; margin-bottom:6px;">' +
+        '<div>' +
+          '<div style="font-weight:bold; font-size:0.9rem;">' + dispName + ' さん</div>' +
+          '<div style="font-size:0.75rem; color:' + (usable ? '#333' : '#d32f2f') + ';">' + statusText + '</div>' +
+        '</div>' +
+        '<button type="button" onclick="logoutBottleMember(\'' + m.memberId + '\')" style="padding:4px 8px; font-size:0.75rem; border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer;">解除</button>' +
+      '</div>';
+  });
+  area.innerHTML = html;
+}
+
+// 個別メンバーのログイン解除
+function logoutBottleMember(memberId) {
+  if (typeof state !== 'undefined' && Array.isArray(state.bottleMembers)) {
+    state.bottleMembers = state.bottleMembers.filter(function(m) {
+      return String(m.memberId) !== String(memberId);
+    });
+    if (typeof saveState === 'function') saveState();
+  }
+  updateBottleHeaderBadge();
+  renderLoggedInMembersList();
+}
+
+// 会員ログイン送信
+async function submitBottleLogin() {
+  var lastEl = document.getElementById('login-last-name');
+  var firstEl = document.getElementById('login-first-name');
+  var bdayEl = document.getElementById('login-birthday');
+  var errEl = document.getElementById('bottle-login-error');
+  var btn = document.getElementById('bottle-login-submit-btn');
+
+  var lastNameKana = lastEl ? lastEl.value.trim() : '';
+  var firstNameKana = firstEl ? firstEl.value.trim() : '';
+  var birthday = bdayEl ? bdayEl.value.replace(/[^\d]/g, '').trim() : '';
+
+  if (!lastNameKana || !firstNameKana || !/^\d{8}$/.test(birthday)) {
+    if (errEl) {
+      errEl.innerText = '名字（ひらがな）・名前（ひらがな）・生年月日（半角数字8桁）を正しく入力してください。';
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+
+  try {
+    if (btn) btn.disabled = true;
+    if (errEl) errEl.style.display = 'none';
+
+    var res = await apiMemberLogin({
+      lastNameKana: lastNameKana,
+      firstNameKana: firstNameKana,
+      birthday: birthday
+    });
+
+    if (!res || res.status !== 'success' || !res.member) {
+      if (errEl) {
+        errEl.innerText = (res && res.message) ? res.message : 'ログインに失敗しました。';
+        errEl.style.display = 'block';
+      }
+      return;
+    }
+
+    if (typeof state !== 'undefined') {
+      if (!Array.isArray(state.bottleMembers)) state.bottleMembers = [];
+      state.bottleMembers = state.bottleMembers.filter(function(m) {
+        return String(m.memberId) !== String(res.member.memberId);
+      });
+      state.bottleMembers.push(res.member);
+      if (typeof saveState === 'function') saveState();
+    }
+
+    if (lastEl) lastEl.value = '';
+    if (firstEl) firstEl.value = '';
+    if (bdayEl) bdayEl.value = '';
+
+    updateBottleHeaderBadge();
+    renderLoggedInMembersList();
+    var disp = getBottleMemberDisplayName(res.member, getLoggedInBottleMembers());
+    showCustomToast(true, 'ログイン完了', disp + ' さんがログインしました');
+  } catch (err) {
+    if (errEl) {
+      errEl.innerText = '通信エラーが発生しました: ' + err.message;
+      errEl.style.display = 'block';
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// 初回ボトル登録モーダルを開く
+function openBottleRegisterModal(bottleMenuItem) {
+  pendingBottleTriggerItem = bottleMenuItem;
+  var infoEl = document.getElementById('bottle-register-target-info');
+  var errEl = document.getElementById('bottle-register-error');
+  if (infoEl) {
+    infoEl.innerText = '対象ボトル：' + bottleMenuItem.name + '（' + Number(bottleMenuItem.price || 0) + '円）';
+  }
+  if (errEl) {
+    errEl.style.display = 'none';
+    errEl.innerText = '';
+  }
+  document.getElementById('bottle-register-modal').style.display = 'flex';
+}
+
+// 初回ボトル登録の入力確定 → カートへ追加
+function confirmBottleRegistration() {
+  var lastEl = document.getElementById('reg-last-name');
+  var firstEl = document.getElementById('reg-first-name');
+  var bdayEl = document.getElementById('reg-birthday');
+  var nickEl = document.getElementById('reg-nickname');
+  var errEl = document.getElementById('bottle-register-error');
+
+  var lastNameKana = lastEl ? lastEl.value.trim() : '';
+  var firstNameKana = firstEl ? firstEl.value.trim() : '';
+  var birthday = bdayEl ? bdayEl.value.replace(/[^\d]/g, '').trim() : '';
+  var nickname = nickEl ? nickEl.value.trim() : '';
+
+  if (!lastNameKana || !firstNameKana || !/^\d{8}$/.test(birthday)) {
+    if (errEl) {
+      errEl.innerText = '名字（ひらがな）・名前（ひらがな）・生年月日（半角数字8桁）を入力してください。';
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+
+  pendingBottleRegistration = {
+    lastNameKana: lastNameKana,
+    firstNameKana: firstNameKana,
+    birthday: birthday,
+    nickname: nickname
+  };
+
+  if (pendingBottleTriggerItem) {
+    var itemToAdd = Object.assign({}, pendingBottleTriggerItem, {
+      isBottleTrigger: true
+    });
+    executeAddToCart(itemToAdd, 1, '');
+  }
+
+  closeModal('bottle-register-modal');
+  showCustomToast(true, 'カートに追加', '注文確定時に会員登録が完了します');
 }
 
 // グローバル スマホ連携QRコード表示
 function openGlobalPhoneLinkModal() {
-  const modal = document.getElementById('phone-link-modal');
-  const canvas = document.getElementById('modal-qr-canvas');
+  var modal = document.getElementById('phone-link-modal');
+  var canvas = document.getElementById('modal-qr-canvas');
   if (!canvas) return;
   canvas.innerHTML = '';
-  const currentUrlParams = new URLSearchParams(window.location.search);
-  const targetUrl = `${window.location.origin}${window.location.pathname}?table=${encodeURIComponent(tableId)}&num=${encodeURIComponent(currentUrlParams.get('num')||'1')}&time=${encodeURIComponent(currentUrlParams.get('time')||'')}`;
+  var currentUrlParams = new URLSearchParams(window.location.search);
+  var targetUrl = window.location.origin + window.location.pathname +
+    '?table=' + encodeURIComponent(tableId) +
+    '&num=' + encodeURIComponent(currentUrlParams.get('num') || '1') +
+    '&time=' + encodeURIComponent(currentUrlParams.get('time') || '');
   try {
-    new QRCode(canvas, { text: targetUrl, width: 200, height: 200, colorDark : "#000000", colorLight : "#ffffff", correctLevel : QRCode.CorrectLevel.M });
-    const qrImg = canvas.querySelector('img');
-    if (qrImg) { qrImg.style.margin = "0 auto"; qrImg.style.display = "block"; qrImg.style.width = "100%"; qrImg.style.height = "auto"; }
+    new QRCode(canvas, {
+      text: targetUrl,
+      width: 200,
+      height: 200,
+      colorDark: '#000000',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+    var qrImg = canvas.querySelector('img');
+    if (qrImg) {
+      qrImg.style.margin = '0 auto';
+      qrImg.style.display = 'block';
+      qrImg.style.width = '100%';
+      qrImg.style.height = 'auto';
+    }
     modal.style.display = 'flex';
-  } catch(e) {
+  } catch (e) {
     canvas.innerHTML = '<p style="text-align:center; color:red; padding:10px;">QRコードの生成に失敗しました。</p>';
   }
 }
@@ -73,17 +401,17 @@ function closeAndPromptWifi() {
 
 // トースト通知を表示する
 function showCustomToast(isSuccess, title, message) {
-  const overlay = document.getElementById('toast-popup');
-  const iconArea = document.getElementById('toast-icon-area');
+  var overlay = document.getElementById('toast-popup');
+  var iconArea = document.getElementById('toast-icon-area');
   document.getElementById('toast-title-area').innerText = title;
   document.getElementById('toast-msg-area').innerText = message;
   if (isSuccess) {
-    iconArea.innerHTML = "🍵";
-    iconArea.style.color = "#4caf50";
+    iconArea.innerHTML = '🍵';
+    iconArea.style.color = '#4caf50';
   } else {
-    iconArea.innerHTML = "⚠️";
-    iconArea.style.color = "#d32f2f";
+    iconArea.innerHTML = '⚠️';
+    iconArea.style.color = '#d32f2f';
   }
   overlay.style.display = 'flex';
-  setTimeout(() => { overlay.style.display = 'none'; }, 2500);
+  setTimeout(function() { overlay.style.display = 'none'; }, 2500);
 }
