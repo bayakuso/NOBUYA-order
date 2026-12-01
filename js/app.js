@@ -1,5 +1,5 @@
 // ======================================
-// アプリ初期化・全体イベント制御 (Main App Entry)
+// アプリ初期化・全体イベント制御 (Main App Entry / デジタルボトル対応版)
 // ======================================
 
 // 時間文字列から HH:mm を抽出
@@ -36,10 +36,22 @@ function updateHeaderStatusBadges() {
   } else if (timeBadge) { 
     timeBadge.style.display = 'none'; 
   }
+
+  if (typeof updateBottleHeaderBadge === 'function') {
+    updateBottleHeaderBadge();
+  }
 }
 
 // 来店人数入力確定＆画面遷移処理（全画面化＋モーダル即時消去の統一実行）
 window.submitModalQty = function() {
+  // 新規来店スタート時は前の組のボトルログイン状態をリセット
+  if (typeof clearBottleMembers === 'function') {
+    clearBottleMembers();
+  }
+  if (typeof renderMenuList === 'function') {
+    renderMenuList();
+  }
+
   // 1. 人数と時間をURLにセット
   const countEl = document.getElementById('modal-guest-count');
   const guestCount = countEl ? countEl.value : "1";
@@ -187,18 +199,15 @@ function applyInventoryUpdate(menuId, isSoldOut) {
 
   const targetMenu = state.allMenus.find(m => String(m.menu_id ?? m.menuId ?? m.id) === String(menuId));
   if (targetMenu) {
-    // 品切れ状態プロパティの更新
     targetMenu.is_sold_out = isSoldOut;
     targetMenu.is_out_of_stock = isSoldOut;
     targetMenu.isSoldOut = isSoldOut;
     targetMenu.sold_out = isSoldOut;
 
-    // 現在選択中のカテゴリであれば画面を即時再描画
     if (typeof renderMenuList === 'function') {
       renderMenuList();
     }
   } else {
-    // キャッシュ内に該当IDがない場合はバックグラウンドで全再取得
     loadAndRenderMenu();
   }
 }
