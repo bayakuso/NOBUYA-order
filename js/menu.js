@@ -1,5 +1,5 @@
 // ======================================
-// メニュー画面の描画・制御 logic
+// メニュー画面の描画・制御 logic (デジタルボトル対応版)
 // ======================================
 
 // カテゴリタブの構築
@@ -38,23 +38,42 @@ function scrollToActiveTab() {
   if (activeTab) activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
 }
 
+// 真偽値フラグの正規化
+function isFlagEnabled(val) {
+  return (
+    val === true ||
+    val === 1 ||
+    String(val).toLowerCase() === 'true' ||
+    String(val) === '1' ||
+    String(val).toLowerCase() === 'yes'
+  );
+}
+
+// 利用可能なログイン中メンバーがいるか判定
+function hasUsableBottleMember() {
+  if (typeof state === 'undefined' || !Array.isArray(state.bottleMembers) || state.bottleMembers.length === 0) {
+    return false;
+  }
+  if (typeof isBottleMemberUsable === 'function') {
+    return state.bottleMembers.some(isBottleMemberUsable);
+  }
+  return state.bottleMembers.length > 0;
+}
+
 // メニュー一覧の描画
 function renderMenuList() {
   const listContainer = document.getElementById('menu-list');
   if (!listContainer) return;
   listContainer.innerHTML = '';
 
-  // state.allMenus の存在チェック（未初期化時のエラー防止）
   const allMenus = state.allMenus || [];
 
-  // state.currentCategory が未設定の場合、メニューデータの最初のカテゴリを自動セット
   if (!state.currentCategory && allMenus.length > 0) {
     state.currentCategory = allMenus[0].category || 'その他';
   }
 
   const filtered = allMenus.filter(m => m.category === state.currentCategory);
 
-  // 読み込み中画面（ローダー）が存在する場合は非表示化
   const loader = document.getElementById('loading') || document.getElementById('loading-screen') || document.getElementById('loader');
   if (loader) {
     loader.style.display = 'none';
@@ -69,7 +88,6 @@ function renderMenuList() {
   listContainer.style.opacity = 0;
   
   filtered.forEach(item => {
-    // 品切れフラグの判定（表記揺れ・型揺れ[Boolean, Number, String]を網羅的に吸収）
     const rawSold = item.is_sold_out ?? item.is_out_of_stock ?? item.isSoldOut ?? item.outOfStock ?? item.sold_out ?? item.is_soldout;
     const isSoldOut = Boolean(
       rawSold === true ||
@@ -80,7 +98,6 @@ function renderMenuList() {
     );
 
     const card = document.createElement('div');
-    // 品切れの場合は sold-out クラスを追加
     card.className = `menu-card ${isSoldOut ? 'sold-out' : ''}`;
 
     let imgSrc = (item.image_base64 && item.image_base64.trim() !== "" && item.image_base64 !== "undefined") ? item.image_base64 : 
@@ -89,13 +106,20 @@ function renderMenuList() {
 
     const qtyId = `qty-${item.menu_id}`;
     const rawOptionValue = item.options || item.option || '';
+    const hasOptions = Boolean(rawOptionValue && String(rawOptionValue).trim() !== '');
+    const isBottleTrigger = isFlagEnabled(item.isBottleTrigger);
+    const isBottleDiscount = isFlagEnabled(item.isBottleDiscount);
+    const canUseBottleDiscount = isBottleDiscount && hasUsableBottleMember();
+
     let buttonAreaHtml = '';
 
     if (isSoldOut) {
-      // 品切れ時は操作ボタンを非表示化（CSSの ::after 等で「本日品切れ」が表示されます）
       buttonAreaHtml = `<button class="add-cart-btn" disabled style="visibility:hidden;">品切れ</button>`;
-    } else if (rawOptionValue && String(rawOptionValue).trim() !== '') {
-      item.options = String(rawOptionValue).trim();
+    } else if (isBottleTrigger) {
+      item.options = hasOptions ? String(rawOptionValue).trim() : '';
+      buttonAreaHtml = `<button class="add-cart-btn has-option" onclick="openOptionModal('${item.menu_id}')">登録・追加</button>`;
+    } else if (hasOptions || canUseBottleDiscount) {
+      item.options = hasOptions ? String(rawOptionValue).trim() : '';
       buttonAreaHtml = `<button class="add-cart-btn has-option" onclick="openOptionModal('${item.menu_id}')">選択</button>`;
     } else {
       buttonAreaHtml = `
