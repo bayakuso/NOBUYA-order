@@ -1,5 +1,5 @@
 // ======================================
-// アプリ初期化・全体イベント制御 (Main App Entry / デジタルボトル・カテゴリ安全化版)
+// アプリ初期化・全体イベント制御 (Main App Entry)
 // ======================================
 
 // 時間文字列から HH:mm を抽出
@@ -13,17 +13,11 @@ function extractHHMM(timeStr) {
   return String(timeStr);
 }
 
-// カテゴリ名の安全化（金額や数値の誤混入を防止）
+// カテゴリ名の正規化
 function normalizeCategoryName(rawCategory) {
   if (rawCategory === null || rawCategory === undefined) return 'その他';
   const str = String(rawCategory).trim();
   if (!str || str === 'undefined' || str === 'null') return 'その他';
-
-  // 「3500」「3,500」「3500円」「¥3,500」のような金額・数値文字列はカテゴリではないため除外
-  const numericLike = str.replace(/[,、\s¥円]/g, '');
-  if (/^\d+(\.\d+)?$/.test(numericLike)) {
-    return 'その他';
-  }
   return str;
 }
 
@@ -44,11 +38,11 @@ function updateHeaderStatusBadges() {
 
   const timeBadge = document.getElementById('display-time-badge');
   const startTimeEl = document.getElementById('display-start-time');
-  if (time && timeBadge && startTimeEl) { 
-    startTimeEl.innerText = extractHHMM(decodeURIComponent(time)); 
-    timeBadge.style.display = 'inline-block'; 
-  } else if (timeBadge) { 
-    timeBadge.style.display = 'none'; 
+  if (time && timeBadge && startTimeEl) {
+    startTimeEl.innerText = extractHHMM(decodeURIComponent(time));
+    timeBadge.style.display = 'inline-block';
+  } else if (timeBadge) {
+    timeBadge.style.display = 'none';
   }
 
   if (typeof updateBottleHeaderBadge === 'function') {
@@ -67,14 +61,14 @@ window.submitModalQty = function() {
 
   const countEl = document.getElementById('modal-guest-count');
   const guestCount = countEl ? countEl.value : "1";
-  const now = new Date(); 
+  const now = new Date();
   const timeStr = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
-  
+
   const urlParams = new URLSearchParams(window.location.search);
-  urlParams.set('num', guestCount); 
+  urlParams.set('num', guestCount);
   urlParams.set('time', timeStr);
   window.history.replaceState({}, '', `${window.location.pathname}?${urlParams.toString()}`);
-  
+
   updateHeaderStatusBadges();
 
   const custModal = document.getElementById('customer-modal');
@@ -112,7 +106,7 @@ function setupSwipeEvents() {
     window.touchStartX = e.changedTouches[0].screenX;
     window.touchStartY = e.changedTouches[0].screenY;
   }, { passive: true });
-  
+
   document.addEventListener('touchmove', (e) => {
     if (typeof isModalActive === 'function' && isModalActive()) return;
     let moveX = e.changedTouches[0].screenX - (window.touchStartX || 0);
@@ -171,10 +165,13 @@ async function loadAndRenderMenu() {
     }
 
     if (typeof state !== 'undefined') {
-      state.allMenus = menus.map(m => ({
-        ...m,
-        category: normalizeCategoryName(m.category)
-      }));
+      state.allMenus = menus.map(m => {
+        const rawCat = m.category ?? m.Category ?? m.cat ?? 'その他';
+        return {
+          ...m,
+          category: normalizeCategoryName(rawCat)
+        };
+      });
 
       state.categories = [...new Set(state.allMenus.map(m => m.category))];
       if (!state.currentCategory || !state.categories.includes(state.currentCategory)) {
