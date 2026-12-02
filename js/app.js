@@ -1,5 +1,5 @@
 // ======================================
-// アプリ初期化・全体イベント制御 (Main App Entry / デジタルボトル対応版)
+// アプリ初期化・全体イベント制御 (Main App Entry / デジタルボトル・カテゴリ安全化版)
 // ======================================
 
 // 時間文字列から HH:mm を抽出
@@ -11,6 +11,20 @@ function extractHHMM(timeStr) {
     return `${String(parts[0]).padStart(2, '0')}:${String(parts[1]).padStart(2, '0')}`;
   }
   return String(timeStr);
+}
+
+// カテゴリ名の安全化（金額や数値の誤混入を防止）
+function normalizeCategoryName(rawCategory) {
+  if (rawCategory === null || rawCategory === undefined) return 'その他';
+  const str = String(rawCategory).trim();
+  if (!str || str === 'undefined' || str === 'null') return 'その他';
+
+  // 「3500」「3,500」「3500円」「¥3,500」のような金額・数値文字列はカテゴリではないため除外
+  const numericLike = str.replace(/[,、\s¥円]/g, '');
+  if (/^\d+(\.\d+)?$/.test(numericLike)) {
+    return 'その他';
+  }
+  return str;
 }
 
 // ヘッダー情報ステータスバッジ更新
@@ -44,7 +58,6 @@ function updateHeaderStatusBadges() {
 
 // 来店人数入力確定＆画面遷移処理（全画面化＋モーダル即時消去の統一実行）
 window.submitModalQty = function() {
-  // 新規来店スタート時は前の組のボトルログイン状態をリセット
   if (typeof clearBottleMembers === 'function') {
     clearBottleMembers();
   }
@@ -52,7 +65,6 @@ window.submitModalQty = function() {
     renderMenuList();
   }
 
-  // 1. 人数と時間をURLにセット
   const countEl = document.getElementById('modal-guest-count');
   const guestCount = countEl ? countEl.value : "1";
   const now = new Date(); 
@@ -63,17 +75,14 @@ window.submitModalQty = function() {
   urlParams.set('time', timeStr);
   window.history.replaceState({}, '', `${window.location.pathname}?${urlParams.toString()}`);
   
-  // 2. ヘッダー表示の更新
   updateHeaderStatusBadges();
 
-  // 3. モーダル・オーバーレイを強制非表示（display: none !important 適用）
   const custModal = document.getElementById('customer-modal');
   if (custModal) {
     custModal.setAttribute('style', 'display: none !important;');
     custModal.classList.remove('active', 'show');
   }
 
-  // 全てのモーダル背景（オーバーレイ）要素を巡回して非表示化
   const overlays = document.querySelectorAll('.modal-overlay, .modal-backdrop');
   overlays.forEach(overlay => {
     overlay.setAttribute('style', 'display: none !important;');
@@ -87,11 +96,9 @@ window.submitModalQty = function() {
 
 // HTML内の handleStartApp を安全にオーバーライド
 window.handleStartApp = function() {
-  // 全画面化を試行（失敗しても止めない）
   if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().catch(() => {});
   }
-  // 確定処理と画面切り替えを実行
   window.submitModalQty();
 };
 
@@ -166,7 +173,7 @@ async function loadAndRenderMenu() {
     if (typeof state !== 'undefined') {
       state.allMenus = menus.map(m => ({
         ...m,
-        category: String(m.category || 'その他').trim()
+        category: normalizeCategoryName(m.category)
       }));
 
       state.categories = [...new Set(state.allMenus.map(m => m.category))];
@@ -240,10 +247,8 @@ window.addEventListener('storage', (event) => {
 
 // アプリ初期化実行
 (async function initApp() {
-  // 1. メニューをバックグラウンド・画面裏で描画完了させる
   await loadAndRenderMenu();
 
-  // 2. UI表示・ヘッダー更新・初期判定
   try {
     const tableEl = document.getElementById('display-table-id');
     if (tableEl && typeof tableId !== 'undefined') {
@@ -254,7 +259,6 @@ window.addEventListener('storage', (event) => {
     const isViewer = urlParams.get('view') === 'true';
     const hasNum = urlParams.has('num');
 
-    // 既に人数セット済みの場合はモーダルを表示しない
     const custModal = document.getElementById('customer-modal');
     if (custModal) {
       if (isViewer || !hasNum) {
