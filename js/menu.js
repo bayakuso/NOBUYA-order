@@ -1,5 +1,5 @@
 // ======================================
-// メニュー画面の描画・制御 logic (デジタルボトル対応版)
+// メニュー画面の描画・制御 logic (デジタルボトル・bottleprice対応版)
 // ======================================
 
 // カテゴリタブの構築
@@ -47,6 +47,14 @@ function isFlagEnabled(val) {
     String(val) === '1' ||
     String(val).toLowerCase() === 'yes'
   );
+}
+
+// ボトル金額の取得（0より大きければボトル設定あり）
+function getMenuBottlePrice(item) {
+  if (!item) return 0;
+  const raw = item.bottleprice ?? item.bottlePrice ?? item.bottle_price ?? '';
+  const num = parseInt(String(raw).replace(/[^0-9]/g, ''), 10);
+  return isNaN(num) ? 0 : num;
 }
 
 // 利用可能なログイン中メンバーがいるか判定
@@ -107,7 +115,9 @@ function renderMenuList() {
     const qtyId = `qty-${item.menu_id}`;
     const rawOptionValue = item.options || item.option || '';
     const hasOptions = Boolean(rawOptionValue && String(rawOptionValue).trim() !== '');
-    const isBottleTrigger = isFlagEnabled(item.isBottleTrigger);
+    const bottlePrice = getMenuBottlePrice(item);
+    const hasBottleOption = bottlePrice > 0;
+    const isBottleTrigger = isFlagEnabled(item.isBottleTrigger) || hasBottleOption;
     const isBottleDiscount = isFlagEnabled(item.isBottleDiscount);
     const canUseBottleDiscount = isBottleDiscount && hasUsableBottleMember();
 
@@ -115,12 +125,12 @@ function renderMenuList() {
 
     if (isSoldOut) {
       buttonAreaHtml = `<button class="add-cart-btn" disabled style="visibility:hidden;">品切れ</button>`;
+    } else if (hasBottleOption || hasOptions || canUseBottleDiscount) {
+      item.options = hasOptions ? String(rawOptionValue).trim() : '';
+      const btnLabel = hasBottleOption && !hasOptions && !canUseBottleDiscount ? 'ボトル選択' : '選択';
+      buttonAreaHtml = `<button class="add-cart-btn has-option" onclick="openOptionModal('${item.menu_id}')">${btnLabel}</button>`;
     } else if (isBottleTrigger) {
-      item.options = hasOptions ? String(rawOptionValue).trim() : '';
       buttonAreaHtml = `<button class="add-cart-btn has-option" onclick="openOptionModal('${item.menu_id}')">登録・追加</button>`;
-    } else if (hasOptions || canUseBottleDiscount) {
-      item.options = hasOptions ? String(rawOptionValue).trim() : '';
-      buttonAreaHtml = `<button class="add-cart-btn has-option" onclick="openOptionModal('${item.menu_id}')">選択</button>`;
     } else {
       buttonAreaHtml = `
         <div class="controls-row">
