@@ -90,9 +90,10 @@ window.submitModalQty = function() {
 
 // HTML内の handleStartApp を安全にオーバーライド
 window.handleStartApp = function() {
-  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-    document.documentElement.requestFullscreen().catch(() => {});
-  }
+  // 開発中は一時的に全画面化をオフ
+  // if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+  //   document.documentElement.requestFullscreen().catch(() => {});
+  // }
   window.submitModalQty();
 };
 
