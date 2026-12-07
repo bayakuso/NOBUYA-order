@@ -7,7 +7,6 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>注文アプリ</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 
@@ -227,27 +226,47 @@
     <div id="lock-spinner" class="spinner" style="border:4px solid rgba(255,255,255,0.1); border-left-color:#4caf50; border-radius:50%; width:40px; height:40px; animation:spin 1s linear infinite;"></div>
   </div>
 
-  <script src="js/config.js?v=2"></script>
-  <script src="js/api.js?v=2"></script>
-  <script src="js/state.js?v=2"></script>
-  <script src="js/menu.js?v=2"></script>
-  <script src="js/cart.js?v=2"></script>
-  <script src="js/history.js?v=2"></script>
-  <script src="js/modal.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <!-- 開発中だけ CSS / JS のキャッシュを自動回避するローダー -->
+  <script>
+    (function() {
+      var DEV_NO_CACHE = true; // 本番公開時は false に変更
+      var RELEASE_VERSION = 'v=3';
+      var ver = DEV_NO_CACHE ? ('dev_' + Date.now()) : RELEASE_VERSION;
+
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'css/style.css?' + ver;
+      document.head.appendChild(link);
+
+      var scripts = [
+        'js/config.js',
+        'js/api.js',
+        'js/state.js',
+        'js/menu.js',
+        'js/cart.js',
+        'js/history.js',
+        'js/modal.js',
+        'js/app.js'
+      ];
+
+      scripts.forEach(function(src) {
+        document.write('<script src="' + src + '?' + ver + '"><\/script>');
+      });
+    })();
+  </script>
 
   <script>
     function handleStartApp() {
-  // 開発中は一時的に全画面化をオフ
-  // if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-  //   document.documentElement.requestFullscreen().catch(err => {
-  //     console.log("全画面表示はスキップされました:", err);
-  //   });
-  // }
-  if (typeof submitModalQty === 'function') {
-    submitModalQty();
-  }
-}
+      // 開発中は一時的に全画面化をオフ
+      // if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      //   document.documentElement.requestFullscreen().catch(err => {
+      //     console.log("全画面表示はスキップされました:", err);
+      //   });
+      // }
+      if (typeof submitModalQty === 'function') {
+        submitModalQty();
+      }
+    }
 
     window.onerror = function(msg, url, line, col, error) {
       const file = url ? url.split('/').pop() : '不明';
