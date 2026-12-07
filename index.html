@@ -238,15 +238,16 @@
 
   <script>
     function handleStartApp() {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(err => {
-          console.log("全画面表示はスキップされました:", err);
-        });
-      }
-      if (typeof submitModalQty === 'function') {
-        submitModalQty();
-      }
-    }
+  // 開発中は一時的に全画面化をオフ
+  // if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+  //   document.documentElement.requestFullscreen().catch(err => {
+  //     console.log("全画面表示はスキップされました:", err);
+  //   });
+  // }
+  if (typeof submitModalQty === 'function') {
+    submitModalQty();
+  }
+}
 
     window.onerror = function(msg, url, line, col, error) {
       const file = url ? url.split('/').pop() : '不明';
