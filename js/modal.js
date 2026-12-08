@@ -1,5 +1,5 @@
 // ======================================
-// モーダル・ダイアログ管理 logic (デジタルボトル・bottleprice対応版)
+// モーダル・ダイアログ管理 logic (デジタルボトル・bottleprice・銘柄一致対応版)
 // ======================================
 
 // 仮保持：初回ボトル登録時の入力内容と対象メニュー
@@ -90,6 +90,20 @@ function isBottleMemberUsable(member) {
   return exp >= todayStr;
 }
 
+// メンバーが対象メニューのボトルを保持しているか判定
+function isBottleMemberMatchedForItem(member, item) {
+  if (!isBottleMemberUsable(member) || !item) return false;
+  var itemId = String(item.menu_id ?? item.menuId ?? item.id ?? '').trim();
+  var itemName = String(item.name || '').trim();
+  var mBottleId = String(member.bottleMenuId || '').trim();
+  var mBottleName = String(member.bottleName || '').trim();
+
+  if (!mBottleId && !mBottleName) return false;
+  if (mBottleId && itemId && mBottleId === itemId) return true;
+  if (mBottleName && itemName && mBottleName === itemName) return true;
+  return false;
+}
+
 // ヘッダーのログインボタンバッジ更新
 function updateBottleHeaderBadge() {
   var badge = document.getElementById('bottle-member-badge');
@@ -103,20 +117,6 @@ function updateBottleHeaderBadge() {
     badge.innerText = '0名';
   }
 }
-
-var isDiscountTarget = (item.isBottleDiscount === true || String(item.isBottleDiscount).toUpperCase() === 'TRUE');
-  var members = getLoggedInBottleMembers();
-  var matchingMembers = members.filter(function(m) {
-    return isBottleMemberMatchedForItem(m, item);
-  });
-  var needsOrderTypeStep = isDiscountTarget && matchingMembers.length > 0;
-
-  // オプションがないがボトル割引選択のみ必要な場合は最初からステップ2を表示
-  if (optList.length === 0 && bottlePrice <= 0 && needsOrderTypeStep) {
-    showOrderTypeSelectionStep(item, '', matchingMembers);
-    modal.style.display = 'flex';
-    return;
-  }
 
 // オプション選択モーダルを開く（bottleprice表示・ボトル選択時は初回登録モーダルへ連携）
 function openOptionModal(menuId) {
@@ -169,7 +169,7 @@ function openOptionModal(menuId) {
     hasAnyChoice = true;
   }
 
-  // ログイン中メンバーがいて、かつボトル割引対象ドリンクの場合のみ選択UIを表示
+  // ログイン中メンバーがいて、かつこの銘柄のボトルを保持している場合のみ選択UIを表示
   var discountBox = document.getElementById('bottle-discount-select-box');
   var choicesEl = document.getElementById('bottle-discount-choices');
   var isDiscountTarget = (item.isBottleDiscount === true || String(item.isBottleDiscount).toUpperCase() === 'TRUE');
@@ -177,16 +177,9 @@ function openOptionModal(menuId) {
   var matchingMembers = members.filter(function(m) {
     return isBottleMemberMatchedForItem(m, item);
   });
-  var needsOrderTypeStep = isDiscountTarget && matchingMembers.length > 0;
 
-  // オプションがないがボトル割引選択のみ必要な場合は最初からステップ2を表示
-  if (optList.length === 0 && bottlePrice <= 0 && needsOrderTypeStep) {
-    showOrderTypeSelectionStep(item, '', matchingMembers);
-    modal.style.display = 'flex';
-    return;
-  }
   if (discountBox && choicesEl) {
-    if (isDiscountTarget && usableMembers.length > 0) {
+    if (isDiscountTarget && matchingMembers.length > 0) {
       choicesEl.innerHTML = '';
 
       var normalLbl = document.createElement('label');
@@ -194,8 +187,8 @@ function openOptionModal(menuId) {
       normalLbl.innerHTML = '<input type="radio" name="bottle-use-radio" value="" checked> 通常注文（' + Number(item.price || 0).toLocaleString() + '円）';
       choicesEl.appendChild(normalLbl);
 
-      usableMembers.forEach(function(m) {
-        var dispName = getBottleMemberDisplayName(m, usableMembers);
+      matchingMembers.forEach(function(m) {
+        var dispName = getBottleMemberDisplayName(m, matchingMembers);
         var discountedPrice = Math.max(0, Number(item.price || 0) - 300);
         var mLbl = document.createElement('label');
         mLbl.className = 'option-label';
@@ -221,7 +214,9 @@ function openOptionModal(menuId) {
       var bottleItem = Object.assign({}, item, {
         name: item.name + ' [ボトルキープ]',
         price: bottlePrice,
-        isBottleTrigger: true
+        isBottleTrigger: true,
+        bottleMenuId: String(item.menu_id ?? item.menuId ?? item.id ?? '').trim(),
+        bottleName: String(item.name || '').trim()
       });
       closeModal('option-modal');
       openBottleRegisterModal(bottleItem);
@@ -233,9 +228,9 @@ function openOptionModal(menuId) {
 
     var itemToAdd = Object.assign({}, item);
     if (selectedBottleMemberId) {
-      var chosen = usableMembers.find(function(m) { return String(m.memberId) === String(selectedBottleMemberId); });
+      var chosen = matchingMembers.find(function(m) { return String(m.memberId) === String(selectedBottleMemberId); });
       itemToAdd.bottleMemberId = selectedBottleMemberId;
-      itemToAdd.bottleMemberName = chosen ? getBottleMemberDisplayName(chosen, usableMembers) : '';
+      itemToAdd.bottleMemberName = chosen ? getBottleMemberDisplayName(chosen, matchingMembers) : '';
       itemToAdd.discountAmount = 300;
       itemToAdd.price = Math.max(0, Number(item.price || 0) - 300);
     }
