@@ -104,6 +104,20 @@ function updateBottleHeaderBadge() {
   }
 }
 
+var isDiscountTarget = (item.isBottleDiscount === true || String(item.isBottleDiscount).toUpperCase() === 'TRUE');
+  var members = getLoggedInBottleMembers();
+  var matchingMembers = members.filter(function(m) {
+    return isBottleMemberMatchedForItem(m, item);
+  });
+  var needsOrderTypeStep = isDiscountTarget && matchingMembers.length > 0;
+
+  // オプションがないがボトル割引選択のみ必要な場合は最初からステップ2を表示
+  if (optList.length === 0 && bottlePrice <= 0 && needsOrderTypeStep) {
+    showOrderTypeSelectionStep(item, '', matchingMembers);
+    modal.style.display = 'flex';
+    return;
+  }
+
 // オプション選択モーダルを開く（bottleprice表示・ボトル選択時は初回登録モーダルへ連携）
 function openOptionModal(menuId) {
   var item = (typeof state !== 'undefined' && Array.isArray(state.allMenus))
@@ -160,8 +174,17 @@ function openOptionModal(menuId) {
   var choicesEl = document.getElementById('bottle-discount-choices');
   var isDiscountTarget = (item.isBottleDiscount === true || String(item.isBottleDiscount).toUpperCase() === 'TRUE');
   var members = getLoggedInBottleMembers();
-  var usableMembers = members.filter(isBottleMemberUsable);
+  var matchingMembers = members.filter(function(m) {
+    return isBottleMemberMatchedForItem(m, item);
+  });
+  var needsOrderTypeStep = isDiscountTarget && matchingMembers.length > 0;
 
+  // オプションがないがボトル割引選択のみ必要な場合は最初からステップ2を表示
+  if (optList.length === 0 && bottlePrice <= 0 && needsOrderTypeStep) {
+    showOrderTypeSelectionStep(item, '', matchingMembers);
+    modal.style.display = 'flex';
+    return;
+  }
   if (discountBox && choicesEl) {
     if (isDiscountTarget && usableMembers.length > 0) {
       choicesEl.innerHTML = '';
