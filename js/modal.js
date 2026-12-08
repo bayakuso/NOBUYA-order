@@ -337,10 +337,14 @@ async function submitBottleLogin() {
 
     if (typeof state !== 'undefined') {
       if (!Array.isArray(state.bottleMembers)) state.bottleMembers = [];
+      var incomingList = Array.isArray(res.members) && res.members.length > 0 ? res.members : [res.member];
+      var incomingIds = incomingList.map(function(item) { return String(item.memberId); });
       state.bottleMembers = state.bottleMembers.filter(function(m) {
-        return String(m.memberId) !== String(res.member.memberId);
+        return incomingIds.indexOf(String(m.memberId)) === -1;
       });
-      state.bottleMembers.push(res.member);
+      incomingList.forEach(function(item) {
+        state.bottleMembers.push(item);
+      });
       if (typeof saveState === 'function') saveState();
     }
 
