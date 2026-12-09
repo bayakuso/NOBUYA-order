@@ -21,10 +21,12 @@ function isModalActive() {
     'option-modal',
     'bottle-auth-modal',
     'bottle-register-modal',
+    'bottle-buyer-select-modal',
     'phone-link-modal',
     'wifi-prompt-modal',
     'toast-popup',
     'checkout-lock-overlay'
+    
   ].some(function(id) {
     var el = document.getElementById(id);
     return el && el.style.display === 'flex';
@@ -210,7 +212,7 @@ function openOptionModal(menuId) {
     var selectedOption = checkedOpt ? checkedOpt.value : '';
     var isBottleSelected = checkedOpt && checkedOpt.getAttribute('data-is-bottle') === '1';
 
-    if (isBottleSelected) {
+   if (isBottleSelected) {
       var bottleItem = Object.assign({}, item, {
         name: item.name + ' [ボトルキープ]',
         price: bottlePrice,
@@ -219,7 +221,7 @@ function openOptionModal(menuId) {
         bottleName: String(item.name || '').trim()
       });
       closeModal('option-modal');
-      openBottleRegisterModal(bottleItem);
+      handleBottlePurchaseSelection(bottleItem);
       return;
     }
 
@@ -365,6 +367,101 @@ async function submitBottleLogin() {
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+// ログイン中メンバーからボトル購入用の登録オブジェクトを生成
+function buildRegistrationFromMember(member) {
+  return {
+    lastNameKana: String(member.lastNameKana || '').trim(),
+    firstNameKana: String(member.firstNameKana || '').trim(),
+    birthday: String(member.birthday || '').replace(/[^\d]/g, '').trim(),
+    nickname: String(member.nickname || '').trim()
+  };
+}
+
+// ボトルキープ選択時の分岐（0名：新規登録 / 1名：そのままカート追加 / 2名以上：購入者選択モーダル）
+function handleBottlePurchaseSelection(bottleMenuItem) {
+  var members = getLoggedInBottleMembers();
+  var uniquePeople = [];
+  var seenKeys = {};
+  members.forEach(function(m) {
+    var key = String(m.birthday || '') + '_' + String(m.lastNameKana || '') + '_' + String(m.firstNameKana || '');
+    if (!seenKeys[key]) {
+      seenKeys[key] = true;
+      uniquePeople.push(m);
+    }
+  });
+
+  if (uniquePeople.length === 0) {
+    openBottleRegisterModal(bottleMenuItem);
+    return;
+  }
+
+  if (uniquePeople.length === 1) {
+    var buyer = uniquePeople[0];
+    pendingBottleRegistration = buildRegistrationFromMember(buyer);
+    var itemToAdd = Object.assign({}, bottleMenuItem, { isBottleTrigger: true });
+    executeAddToCart(itemToAdd, 1, '');
+    var dispName = getBottleMemberDisplayName(buyer, uniquePeople);
+    showCustomToast(true, 'カートに追加', dispName + ' さんのボトルとして追加しました');
+    return;
+  }
+
+  openBottleBuyerSelectModal(bottleMenuItem, uniquePeople);
+}
+
+// 複数人ログイン時のボトル購入者選択モーダルを開く
+function openBottleBuyerSelectModal(bottleMenuItem, uniquePeople) {
+  pendingBottleTriggerItem = bottleMenuItem;
+  var infoEl = document.getElementById('bottle-buyer-target-info');
+  var choicesEl = document.getElementById('bottle-buyer-choices');
+  if (infoEl) {
+    infoEl.innerText = '対象ボトル：' + bottleMenuItem.name + '（' + Number(bottleMenuItem.price || 0).toLocaleString() + '円）';
+  }
+  if (choicesEl) {
+    choicesEl.innerHTML = '';
+    uniquePeople.forEach(function(m, idx) {
+      var dispName = getBottleMemberDisplayName(m, uniquePeople);
+      var lbl = document.createElement('label');
+      lbl.className = 'option-label';
+      lbl.innerHTML =
+        '<input type="radio" name="bottle-buyer-radio" value="' + idx + '" ' + (idx === 0 ? 'checked' : '') + '> ' +
+        '<strong>' + dispName + ' さん</strong>のボトルとして購入・加算';
+      choicesEl.appendChild(lbl);
+    });
+
+    var newLbl = document.createElement('label');
+    newLbl.className = 'option-label';
+    newLbl.innerHTML =
+      '<input type="radio" name="bottle-buyer-radio" value="NEW"> ' +
+      '別の人（新規会員登録）として購入する';
+    choicesEl.appendChild(newLbl);
+  }
+  window._bottleBuyerCandidates = uniquePeople;
+  var modal = document.getElementById('bottle-buyer-select-modal');
+  if (modal) modal.style.display = 'flex';
+}
+
+// 複数人ログイン時のボトル購入者確定処理
+function confirmBottleBuyerSelection() {
+  var checked = document.querySelector('input[name="bottle-buyer-radio"]:checked');
+  var val = checked ? checked.value : 'NEW';
+  closeModal('bottle-buyer-select-modal');
+
+  if (val === 'NEW') {
+    openBottleRegisterModal(pendingBottleTriggerItem);
+    return;
+  }
+
+  var idx = parseInt(val, 10);
+  var candidates = window._bottleBuyerCandidates || [];
+  var buyer = candidates[idx];
+  if (!buyer || !pendingBottleTriggerItem) return;
+
+  pendingBottleRegistration = buildRegistrationFromMember(buyer);
+  var itemToAdd = Object.assign({}, pendingBottleTriggerItem, { isBottleTrigger: true });
+  executeAddToCart(itemToAdd, 1, '');
+  var dispName = getBottleMemberDisplayName(buyer, candidates);
+  showCustomToast(true, 'カートに追加', dispName + ' さんのボトルとして追加しました');
 }
 
 // 初回ボトル登録モーダルを開く
